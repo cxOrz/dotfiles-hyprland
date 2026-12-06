@@ -44,6 +44,10 @@ Scope {
         WlrLayershell.namespace:     "quickshell:volume-osd"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+        // The OSD is informational only; never let its transparent window
+        // intercept clicks meant for the control center or other windows.
+        mask: Region {}
+
         // Full-width bottom strip — just tall enough to hold the card
         anchors.bottom: true
         anchors.left:   true

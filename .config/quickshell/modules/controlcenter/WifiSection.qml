@@ -33,6 +33,7 @@ Item {
     property var savedProfiles: []
 
     // Activation state, kept across retries.
+    property bool connecting: false
     property int activateAttempts: 0
     property string activateUuid: ""
     property var activateCommand: []
@@ -110,8 +111,10 @@ Item {
                     activateRetryTimer.start();
                     return;
                 }
+                wifiPanel.connecting = false;
                 wifiPanel.errorMessage = "Connection failed";
             } else {
+                wifiPanel.connecting = false;
                 wifiPanel.errorMessage = "";
                 wifiPanel.showConnect = false;
                 wifiPanel.pendingSSID = "";
@@ -402,6 +405,7 @@ Item {
     }
 
     function connectToNetwork(ssid, password) {
+        if (connecting) return;
         if (password && password.length > 0) {
             activateCommand = ["nmcli", "dev", "wifi", "connect", ssid, "password", password];
         } else {
@@ -412,6 +416,7 @@ Item {
     }
 
     function activateProfile(uuid) {
+        if (connecting) return;
         activateUuid = uuid;
         activateCommand = ["nmcli", "connection", "up", uuid];
         activateAttempts = 0;
@@ -419,6 +424,8 @@ Item {
     }
 
     function runActivation() {
+        connecting = true;
+        errorMessage = "";
         activateProc.command = activateCommand;
         activateProc.running = true;
     }
@@ -733,6 +740,7 @@ Item {
                             MouseArea {
                                 id: itemMA
                                 anchors.fill: parent
+                                enabled: !wifiPanel.connecting
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -758,13 +766,14 @@ Item {
                             x: Root.Theme.paddingNormal
                             y: networkCard.height + 4
                             width: parent.width - 2 * Root.Theme.paddingNormal
-                            height: connected ? 96 : (saved ? 68 : 96)
+                            height: detailContent.implicitHeight + 2 * Root.Theme.paddingNormal
                             radius: Root.Theme.radiusSmall
                             color: Root.Theme.surfaceContainerHigh
                             border.width: 1
                             border.color: Root.Theme.primary
 
                             ColumnLayout {
+                                id: detailContent
                                 anchors.fill: parent
                                 anchors.margins: Root.Theme.paddingNormal
                                 spacing: 8
@@ -807,6 +816,7 @@ Item {
                                         anchors.fill: parent
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
+                                        enabled: !wifiPanel.connecting
                                         placeholderText: security !== "" ? "Password" : "No password required for saved networks"
                                         placeholderTextColor: Qt.rgba(Root.Theme.textSecondary.r, Root.Theme.textSecondary.g, Root.Theme.textSecondary.b, 0.5)
                                         color: Root.Theme.textPrimary
@@ -858,6 +868,8 @@ Item {
                                         Layout.fillWidth: true
                                         height: 28
                                         radius: Root.Theme.radiusSmall
+                                        opacity: wifiPanel.connecting ? 0.65 : 1.0
+                                        Behavior on opacity { NumberAnimation { duration: Root.Theme.animDurationFast } }
                                         color: {
                                             if (connected) {
                                                 return actionBtnMA.containsMouse
@@ -871,7 +883,9 @@ Item {
 
                                         Text {
                                             anchors.centerIn: parent
-                                            text: connected ? "Disconnect" : "Connect"
+                                            text: connected
+                                                ? "Disconnect"
+                                                : (wifiPanel.connecting ? "Connecting..." : "Connect")
                                             font.family: Root.Theme.fontFamily
                                             font.pixelSize: Root.Theme.fontSizeNormal
                                             color: Root.Theme.tileActiveText
@@ -881,9 +895,11 @@ Item {
                                         MouseArea {
                                             id: actionBtnMA
                                             anchors.fill: parent
+                                            enabled: !wifiPanel.connecting
                                             hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
+                                            cursorShape: wifiPanel.connecting ? Qt.ArrowCursor : Qt.PointingHandCursor
                                             onClicked: {
+                                                if (wifiPanel.connecting) return;
                                                 if (connected) {
                                                     disconnectProc.command = ["nmcli", "connection", "down", uuid];
                                                     disconnectProc.running = true;
