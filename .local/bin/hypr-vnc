@@ -82,15 +82,21 @@ validate_args() {
 
 # ---------------------------------------------------------------- Hyprland
 
-hypr_running() {
+hypr_instance_json() {
     local json
     json=$(hyprctl instances -j 2>/dev/null) || return 1
-    [[ -n $json && $json != "[]" ]]
+    [[ -n $json ]] || return 1
+    jq -e 'type == "array" and length > 0' >/dev/null 2>&1 <<<"$json" || return 1
+    printf '%s\n' "$json"
+}
+
+hypr_running() {
+    hypr_instance_json >/dev/null
 }
 
 load_hypr_env() {
     local json sig sock
-    json=$(hyprctl instances -j 2>/dev/null) || return 1
+    json=$(hypr_instance_json) || return 1
     sig=$(jq -r '.[0].instance // empty' <<<"$json")
     sock=$(jq -r '.[0].wl_socket // empty' <<<"$json")
     [[ -n $sig && -n $sock ]] || return 1
@@ -181,8 +187,8 @@ start_session() {
 
     local json sig sock i
     for i in $(seq 1 300); do
-        json=$(hyprctl instances -j 2>/dev/null || true)
-        if [[ -n $json && $json != "[]" ]]; then
+        json=$(hypr_instance_json || true)
+        if [[ -n $json ]]; then
             sig=$(jq -r '.[0].instance // empty' <<<"$json")
             sock=$(jq -r '.[0].wl_socket // empty' <<<"$json")
             [[ -n $sig && -n $sock ]] && break
